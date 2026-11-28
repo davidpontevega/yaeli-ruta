@@ -4,6 +4,7 @@ import { listPriceReview } from "@/modules/catalog";
 import { ExpiryCard, HomeAlerts, MissingList, getAlertCounts, listStock, todayInLima } from "@/modules/inventory";
 import { ReceivableCard, receivableSummary } from "@/modules/accounts";
 import { TodayCard, TodayOrders, listOrders, todaySummary } from "@/modules/orders";
+import { PushCard } from "@/modules/notifications";
 import { Kpi } from "@/components/ui/kpi";
 import { formatSoles } from "@/lib/money";
 import { canSee } from "@/lib/menus";
@@ -16,6 +17,8 @@ export default async function HomePage() {
   // Blocks of hidden menus are neither shown nor queried (spec 020). Every `can(...)` below is false for the repartidor on owner screens.
   const can = (href: string) => canSee(href, user.role, user.hiddenMenus);
   const [canOrder, canBuy, canRoute, canExpiry] = [can("/pedidos/nuevo"), can("/compras/nueva"), can("/reparto"), can("/vencimientos")];
+  // Daily alert (spec 027): owner only, if it would say something they see; hidden when VAPID isn't set.
+  const pushKey = isOwner && (canExpiry || can("/stock")) ? process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY : undefined;
   const buttons = [canOrder, canBuy, canRoute].filter(Boolean).length;
   const [counts, review, receivable, today, missing, todayOrders] = await Promise.all([
     getAlertCounts(), // the layout runs it on every request anyway
@@ -106,6 +109,7 @@ export default async function HomePage() {
         {today && <TodayCard today={today} />}
         <HomeAlerts {...counts} priceReview={review ? review.length : null} can={can} />
         {receivable && <ReceivableCard summary={receivable} />}
+        {pushKey && <PushCard publicKey={pushKey} />}
       </section>
 
       {/* Desktop owner: indicators in a row, then today's orders and what is missing side by side. */}

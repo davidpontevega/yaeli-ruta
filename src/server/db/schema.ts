@@ -475,3 +475,17 @@ export const purchaseItems = pgTable(
     check("compra_costo_no_negativo", sql`${t.cost} >= 0 and ${t.freight} >= 0`),
   ],
 );
+
+// ── Push notifications (spec 027) ───────────────────────────────────────────
+
+// One row per phone (browser push subscription). Upsert by endpoint reassigns the phone to whoever activated it last.
+export const pushSubscriptions = pgTable("suscripciones_push", {
+  id: id(),
+  userId: uuid("usuario_id")
+    .notNull()
+    .references(() => users.id),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: createdAt(),
+});

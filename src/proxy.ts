@@ -15,5 +15,6 @@ export default function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|sw\\.js$|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|webmanifest)$).*)"],
+  // api/avisos/diario: Vercel Cron has no cookie; the route checks CRON_SECRET itself (spec 027).
+  matcher: ["/((?!login|sw\\.js$|api/avisos/diario$|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|webmanifest)$).*)"],
 };

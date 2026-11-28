@@ -3,6 +3,7 @@
 import { useTransition, type ButtonHTMLAttributes, type FormEvent } from "react";
 import { askFirst } from "@/components/ui/confirm";
 import { clearOfflineData, readOps } from "@/lib/offline-store";
+import { deviceSubscription } from "@/lib/push-device";
 import { signOut } from "../actions";
 
 type QueuedOp = { id: string; userId: string; state: string; at: string };
@@ -11,6 +12,7 @@ const pendingOf = (ops: QueuedOp[], userId: string) => ops.filter((o) => o.userI
 /**
  * "Salir": wipes the route kept on this phone (IndexedDB + SW cache) before closing the session.
  * With own deliveries or orders not uploaded yet it asks first; another user's pending ones are kept for them (specs 025, 026).
+ * Also unsubscribes this phone from the daily alert (spec 027).
  */
 export function SignOutButton({ userId, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { userId: string }) {
   const [pending, start] = useTransition();
@@ -18,6 +20,10 @@ export function SignOutButton({ userId, ...props }: ButtonHTMLAttributes<HTMLBut
   const out = () =>
     start(async () => {
       try {
+        // Stop the daily alert on this phone (spec 027); the server row goes on the next send (410). Own catch: offline data is still wiped.
+        await deviceSubscription()
+          .then((s) => s?.unsubscribe())
+          .catch(console.error);
         const keep = (await readOps<QueuedOp>()).filter((o) => o.userId !== userId && o.state === "pending").map((o) => o.id);
         await clearOfflineData(keep);
       } catch (e) {

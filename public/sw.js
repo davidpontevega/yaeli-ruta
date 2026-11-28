@@ -41,3 +41,36 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") event.respondWith(navigate(request));
   else if (isAsset(url.pathname)) event.respondWith(cached(request).then((hit) => hit ?? fetch(request)));
 });
+
+// Daily alert (spec 027). Same tag: today's notification replaces yesterday's.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {}
+  event.waitUntil(
+    self.registration.showNotification(data.title || "Yaeli Ruta", {
+      body: data.body,
+      icon: "/icon-192.png",
+      tag: "aviso-diario",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const u = new URL(event.notification.data?.url || "/", self.location.origin);
+  // Same-origin paths only.
+  const url = u.origin === self.location.origin ? u.href : self.location.origin + "/";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (!win) return self.clients.openWindow(url);
+      return win
+        .focus()
+        .then((w) => (w ?? win).navigate(url))
+        .catch(() => self.clients.openWindow(url));
+    }),
+  );
+});
