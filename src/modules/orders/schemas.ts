@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { solesSchema } from "@/lib/money-schema";
 import { PAYMENT_METHOD_IDS } from "@/lib/payment";
-import { MAX_QTY } from "./order-math";
+import { MAX_QTY } from "@/lib/order-math";
 
 export const orderSchema = z.object({
   id: z.uuid().optional(),

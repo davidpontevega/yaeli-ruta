@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { PAYMENT_METHODS } from "@/lib/payment";
 import { formatSoles, parseSoles } from "@/lib/money";
-import { deliveredTotal, validateOp, type OfflineOp } from "../offline-queue";
+import { deliveredTotal, validateOp, type DeliverOp } from "../offline-queue";
 import type { RouteOrder } from "../route-snapshot";
 
-type Saved = Pick<OfflineOp, "lines" | "paid" | "method">;
+type Saved = Pick<DeliverOp, "lines" | "paid" | "method">;
 
 const step = "flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface text-xl font-bold disabled:opacity-40";
 

@@ -1,0 +1,1 @@
+ALTER TABLE "operaciones_offline" ALTER COLUMN "pedido_id" DROP NOT NULL;

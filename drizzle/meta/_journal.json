@@ -134,6 +134,13 @@
       "when": 1795846285646,
       "tag": "0018_colorful_quentin_quire",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795881615186,
+      "tag": "0019_wild_thunderbolt_ross",
+      "breakpoints": true
     }
   ]
 }

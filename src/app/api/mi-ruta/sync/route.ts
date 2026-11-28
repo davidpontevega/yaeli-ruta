@@ -5,7 +5,7 @@ import { syncOps, syncSchema } from "@/modules/delivery";
 const noStore = { "Cache-Control": "no-store" };
 const fail = (status: number, error: string) => Response.json({ error }, { status, headers: noStore });
 
-/** Deliveries made without signal (spec 025): `{ ops }` → `{ results }`, one per op, in order. */
+/** Deliveries (spec 025) and new orders (spec 026) made without signal: `{ ops }` → `{ results }`, one per op, in order. */
 export async function POST(request: Request) {
   const me = await getCurrentUser();
   if (!me) return fail(401, "Sesión vencida; vuelve a entrar");

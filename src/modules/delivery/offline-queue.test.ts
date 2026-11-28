@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyQueue, applyResults, ownOps, staleSent, validateOp, type OfflineOp } from "./offline-queue";
+import {
+  applyQueue,
+  applyResults,
+  ownOps,
+  staleSent,
+  validateOp,
+  validateOrderOp,
+  type DeliverOp,
+  type OfflineOp,
+  type OrderOp,
+} from "./offline-queue";
 import type { RouteOrder, RouteSheet } from "./route-snapshot";
 
 const order: RouteOrder = {
@@ -24,7 +34,7 @@ const sheet = (o: RouteOrder = order, debt = 300): RouteSheet => ({
   customers: [{ id: "c1", name: "Bodega Ana", phone: null, address: null, reference: null, debt, orders: [o] }],
   load: { items: [], short: [], weightGrams: 0, noWeight: 0 },
 });
-const op = (x: Partial<OfflineOp> = {}): OfflineOp => ({
+const op = (x: Partial<DeliverOp> = {}): DeliverOp => ({
   id: "op1",
   userId: "u1",
   sheetId: "s1",
@@ -131,4 +141,68 @@ test("ownOps and staleSent", () => {
     staleSent(ops, "2026-11-28").map((o) => o.id),
     ["a"],
   );
+});
+
+const orderOp = (x: Partial<OrderOp> = {}): OrderOp => ({
+  kind: "order",
+  id: "n1",
+  userId: "u1",
+  customerId: "c1",
+  deliveryOn: "2026-11-30",
+  lines: [{ packagingId: "k1", quantity: 2 }],
+  total: 2000,
+  at: "2026-11-28T15:00:00.000Z",
+  state: "pending",
+  customerName: "Bodega Ana",
+  ...x,
+});
+
+test("validateOrderOp: same rules and texts as orderSchema and saveOrder", () => {
+  const today = "2026-11-28";
+  assert.equal(validateOrderOp(orderOp(), today), null);
+  assert.equal(validateOrderOp(orderOp({ deliveryOn: today }), today), null);
+  assert.equal(validateOrderOp(orderOp({ lines: [] }), today), "Agrega al menos un producto");
+  const many = Array.from({ length: 81 }, (_, i) => ({ packagingId: `k${i}`, quantity: 1 }));
+  assert.equal(validateOrderOp(orderOp({ lines: many }), today), "Máximo 80 líneas");
+  assert.equal(validateOrderOp(orderOp({ lines: many.slice(0, 80) }), today), null);
+  assert.equal(validateOrderOp(orderOp({ lines: [{ packagingId: "k1", quantity: 0 }] }), today), "Cantidad mínima 1");
+  assert.equal(validateOrderOp(orderOp({ lines: [{ packagingId: "k1", quantity: 1.5 }] }), today), "Cantidad mínima 1");
+  assert.equal(validateOrderOp(orderOp({ lines: [{ packagingId: "k1", quantity: 10001 }] }), today), "Cantidad máxima 10000");
+  assert.equal(
+    validateOrderOp(
+      orderOp({
+        lines: [
+          { packagingId: "k1", quantity: 1 },
+          { packagingId: "k1", quantity: 2 },
+        ],
+      }),
+      today,
+    ),
+    "Producto repetido",
+  );
+  assert.equal(validateOrderOp(orderOp({ deliveryOn: "" }), today), "Fecha de entrega inválida");
+  assert.equal(validateOrderOp(orderOp({ deliveryOn: "2026-11-27" }), today), "La fecha de entrega no puede ser pasada");
+});
+
+test("applyQueue ignores new orders; an old op without kind is a delivery", () => {
+  const legacy = op();
+  delete legacy.kind;
+  assert.equal("kind" in legacy, false);
+  const [s] = applyQueue([sheet()], [orderOp({ id: "o1" }), legacy]);
+  assert.equal(s.customers[0].orders[0].status, "ENTREGADO");
+  const [t] = applyQueue([sheet()], [orderOp()]);
+  assert.equal(t.customers[0].orders[0].status, "PENDIENTE");
+  assert.equal(t.customers[0].debt, 300);
+});
+
+test("applyResults: an uploaded order keeps its number and the server total", () => {
+  const ops: OfflineOp[] = [orderOp({ id: "a" }), orderOp({ id: "b" }), op({ id: "c" })];
+  const out = applyResults(ops, [
+    { id: "a", result: "ok", number: 41, total: 2100 },
+    { id: "b", result: "rejected", reason: "El cliente no existe o está inactivo" },
+    { id: "c", result: "ok" },
+  ]);
+  assert.deepEqual(out[0], { ...ops[0], state: "sent", reason: undefined, number: 41, serverTotal: 2100 });
+  assert.deepEqual([out[1].state, out[1].reason], ["rejected", "El cliente no existe o está inactivo"]);
+  assert.equal("number" in out[2], false);
 });

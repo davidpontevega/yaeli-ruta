@@ -8,4 +8,5 @@ export { OrderFilters } from "./components/order-filters";
 export { DeliveryForm } from "./components/delivery-form";
 export { CustomerPicker } from "./components/customer-picker";
 export { deliverInTx, DeliveryError } from "./deliver";
-export { deliverySchema } from "./schemas";
+export { saveOrderInTx, OrderError } from "./save-order";
+export { deliverySchema, orderSchema } from "./schemas";

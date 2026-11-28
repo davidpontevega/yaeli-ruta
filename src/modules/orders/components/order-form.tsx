@@ -8,7 +8,7 @@ import { Avatar, Glyph } from "@/components/ui/avatar";
 import { formatSoles } from "@/lib/money";
 import { formatQty } from "@/lib/quantity";
 import { cancelOrder, saveOrder } from "../actions";
-import { MAX_QTY, defaultPackaging, mergeLine, orderTotal, priceFor, type Line } from "../order-math";
+import { MAX_QTY, defaultPackaging, mergeLine, orderTotal, priceFor, type Line } from "@/lib/order-math";
 
 type Packaging = { id: string; name: string; factor: number; salePrice: number };
 type Product = { id: string; name: string; sku: string; packagings: Packaging[] };

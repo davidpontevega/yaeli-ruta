@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, gte, inArray, ne, sql, type SQL } from "driz
 import { db, type Tx } from "@/server/db";
 import { customers, deliverySheets, orderItems, orders, packagings, products, routes } from "@/server/db/schema";
 import { todayInLima, stockByProduct } from "@/modules/inventory";
-import { available } from "./order-math";
+import { available } from "@/lib/order-math";
 
 /** Next delivery date with pending orders from today on; today if none. */
 export async function defaultOrderDate() {

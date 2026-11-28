@@ -2,6 +2,7 @@
 // Every output object is built field by field (allowlist): costs and margins never reach the phone even if a row carries them.
 import { formatQty } from "@/lib/quantity";
 import type { Picking } from "./picking";
+import type { OrderCatalog } from "./order-catalog";
 
 /** One row per order line (order and customer null for a sheet without orders), in any order. */
 export type RouteRow = {
@@ -63,7 +64,8 @@ export type RouteSheet = {
     noWeight: number;
   };
 };
-export type RouteSnapshot = { userId: string; downloadedAt: string; sheets: RouteSheet[] };
+// catalog: to take orders without signal (spec 026); null when the user can't order or it is too big. Snapshots saved before 026 lack both.
+export type RouteSnapshot = { userId: string; downloadedAt: string; sheets: RouteSheet[]; canOrder: boolean; catalog: OrderCatalog | null };
 
 const noLoad: Picking = { floors: [], short: [], weight: { grams: 0, noWeight: 0 } };
 

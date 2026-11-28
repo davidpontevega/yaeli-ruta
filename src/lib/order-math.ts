@@ -1,4 +1,4 @@
-// Order lines math. Pure: shared by the form (client) and saveOrder (server).
+// Order lines math. Pure: shared by the order forms (online and offline, client) and saveOrderInTx (server).
 export const MAX_QTY = 10000;
 
 export type Line = { packagingId: string; quantity: number };

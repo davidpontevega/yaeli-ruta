@@ -10,7 +10,7 @@ const pendingOf = (ops: QueuedOp[], userId: string) => ops.filter((o) => o.userI
 
 /**
  * "Salir": wipes the route kept on this phone (IndexedDB + SW cache) before closing the session.
- * With own deliveries not uploaded yet it asks first; another user's pending deliveries are kept for them (spec 025).
+ * With own deliveries or orders not uploaded yet it asks first; another user's pending ones are kept for them (specs 025, 026).
  */
 export function SignOutButton({ userId, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { userId: string }) {
   const [pending, start] = useTransition();
@@ -39,7 +39,8 @@ export function SignOutButton({ userId, ...props }: ButtonHTMLAttributes<HTMLBut
       .then((n) => {
         if (!n) return out();
         askFirst({
-          title: n > 0 ? `Tienes ${n} entrega${n === 1 ? "" : "s"} sin subir` : "No se pudo revisar si hay entregas sin subir",
+          title:
+            n > 0 ? `Tienes ${n} cosa${n === 1 ? "" : "s"} sin subir (entregas o pedidos)` : "No se pudo revisar si hay entregas o pedidos sin subir",
           text: "Si sales se pierden.",
           yes: "Salir igual",
           tone: "peligro",

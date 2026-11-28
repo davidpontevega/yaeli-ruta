@@ -8,9 +8,21 @@ import { formatDate } from "@/lib/date";
 import { formatKg } from "@/lib/weight";
 import { cacheShell, clearRoute, deleteOps, putOp, readOps, readRoute, saveRoute } from "@/lib/offline-store";
 import type { RouteCustomer, RouteOrder, RouteSheet, RouteSnapshot } from "../route-snapshot";
-import { applyQueue, applyResults, limaDay, ownOps, staleSent, type OfflineOp, type SyncResult } from "../offline-queue";
+import {
+  applyQueue,
+  applyResults,
+  isDeliver,
+  limaDay,
+  ownOps,
+  staleSent,
+  type DeliverOp,
+  type OfflineOp,
+  type OrderOp,
+  type SyncResult,
+} from "../offline-queue";
 import { SHEET_STATUS } from "./sheet-list";
 import { OfflineDeliverForm } from "./offline-deliver-form";
+import { OfflineOrderForm } from "./offline-order-form";
 
 const LIMA = { timeZone: "America/Lima" } as const;
 
@@ -48,6 +60,7 @@ export function MyRoute({ userId }: { userId: string }) {
   const [ops, setOps] = useState<OfflineOp[]>([]);
   const [uploading, setUploading] = useState(false);
   const sending = useRef(false); // one upload at a time
+  const [ordering, setOrdering] = useState(false); // new order form open
 
   const download = useCallback(async () => {
     if (!navigator.onLine) return;
@@ -78,7 +91,7 @@ export function MyRoute({ userId }: { userId: string }) {
 
   const refreshOps = useCallback(async () => setOps(await readOps<OfflineOp>()), []);
 
-  /** Uploads this user's pending deliveries (50 per request), then downloads the sheet again. */
+  /** Uploads this user's pending deliveries and orders (50 per request), then downloads the sheet again. */
   const sync = useCallback(async () => {
     if (sending.current || !navigator.onLine) return;
     sending.current = true;
@@ -92,20 +105,24 @@ export function MyRoute({ userId }: { userId: string }) {
           cache: "no-store",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ops: chunk.map(({ id, sheetId, orderId, lines, paid, method }) => ({ id, sheetId, orderId, lines, paid, method })),
+            ops: chunk.map((o) =>
+              isDeliver(o)
+                ? { id: o.id, sheetId: o.sheetId, orderId: o.orderId, lines: o.lines, paid: o.paid, method: o.method }
+                : { kind: o.kind, id: o.id, customerId: o.customerId, deliveryOn: o.deliveryOn, lines: o.lines },
+            ),
           }),
         });
         if (res.status === 401) return setExpired(true);
         if (!res.ok) {
           const fail: { error?: string } | null = await res.json().catch(() => null);
-          return setError(`${fail?.error ?? `No se pudieron subir las entregas (error ${res.status})`}. Siguen guardadas en el celular.`);
+          return setError(`${fail?.error ?? `No se pudo subir lo guardado (error ${res.status})`}. Siguen guardadas en el celular.`);
         }
         const { results }: { results: SyncResult[] } = await res.json();
         for (const op of applyResults(chunk, results)) if (op.state !== "pending") await putOp(op);
       }
     } catch (e) {
       console.error(e);
-      setError("No se pudieron subir las entregas: revisa tu señal. Siguen guardadas en el celular.");
+      setError("No se pudo subir lo guardado: revisa tu señal. Siguen guardadas en el celular.");
     } finally {
       sending.current = false;
       setUploading(false);
@@ -114,8 +131,8 @@ export function MyRoute({ userId }: { userId: string }) {
     await download();
   }, [userId, download, refreshOps]);
 
-  const save = async (sheetId: string, c: RouteCustomer, o: RouteOrder, op: Pick<OfflineOp, "lines" | "paid" | "method">) => {
-    await putOp<OfflineOp>({
+  const save = async (sheetId: string, c: RouteCustomer, o: RouteOrder, op: Pick<DeliverOp, "lines" | "paid" | "method">) => {
+    await putOp<DeliverOp>({
       ...op,
       id: crypto.randomUUID(),
       userId,
@@ -126,6 +143,13 @@ export function MyRoute({ userId }: { userId: string }) {
       customerName: c.name,
       orderNumber: o.number,
     });
+    await refreshOps();
+    void sync();
+  };
+
+  const saveOrder = async (op: Pick<OrderOp, "customerId" | "customerName" | "deliveryOn" | "lines" | "total">) => {
+    await putOp<OrderOp>({ ...op, kind: "order", id: crypto.randomUUID(), userId, at: new Date().toISOString(), state: "pending" });
+    setOrdering(false);
     await refreshOps();
     void sync();
   };
@@ -170,7 +194,13 @@ export function MyRoute({ userId }: { userId: string }) {
   const rejected = mine.filter((o) => o.state === "rejected");
   const othersPending = ops.some((o) => o.userId !== userId && o.state === "pending");
   // Latest op of each order (ops are sorted by time; a rejected one can be followed by a new try).
-  const opOf = new Map(mine.filter((o) => o.state !== "rejected").map((o) => [o.orderId, o]));
+  const opOf = new Map(
+    mine
+      .filter(isDeliver)
+      .filter((o) => o.state !== "rejected")
+      .map((o) => [o.orderId, o]),
+  );
+  const taken = mine.filter((o): o is OrderOp => o.kind === "order" && o.state !== "rejected");
   const sheets = route ? applyQueue(route.sheets, mine) : [];
 
   return (
@@ -196,7 +226,7 @@ export function MyRoute({ userId }: { userId: string }) {
             <div key={o.id} className="flex items-start gap-2 text-sm text-red-800">
               <p className="min-w-0 flex-1">
                 <span className="font-semibold">
-                  {o.customerName} · Pedido {o.orderNumber}
+                  {o.customerName} · {isDeliver(o) ? `Pedido ${o.orderNumber}` : "Pedido nuevo"}
                 </span>
                 <br />
                 {o.reason}
@@ -210,13 +240,13 @@ export function MyRoute({ userId }: { userId: string }) {
       )}
       {othersPending && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Hay entregas de otro usuario sin subir; que entre él con su PIN para subirlas.
+          Hay entregas o pedidos de otro usuario sin subir; que entre él con su PIN para subirlas.
         </p>
       )}
       {expired && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
           {toUpload > 0
-            ? `Sesión vencida: entra con tu PIN para subir ${toUpload} entrega${toUpload === 1 ? "" : "s"}.`
+            ? `Sesión vencida: entra con tu PIN para subir ${toUpload} cosa${toUpload === 1 ? "" : "s"} guardada${toUpload === 1 ? "" : "s"}.`
             : "Sesión vencida: entra con tu PIN para actualizar."}{" "}
           <Link href="/login" className="font-semibold underline">
             Entrar
@@ -224,7 +254,40 @@ export function MyRoute({ userId }: { userId: string }) {
         </p>
       )}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {!route ? (
+      {route?.catalog && !ordering && (
+        <button type="button" onClick={() => setOrdering(true)} className="btn-primario btn-pedido h-[52px] w-full text-base">
+          Nuevo pedido
+        </button>
+      )}
+      {route?.canOrder && !route.catalog && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Hay demasiados productos o clientes para guardar sin señal; usa Pedidos con señal.
+        </p>
+      )}
+      {taken.length > 0 && !ordering && (
+        <div className="tarjeta flex flex-col gap-2">
+          <p className="font-bold">Pedidos tomados hoy</p>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {taken.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 font-semibold">{o.customerName}</span>
+                {o.state === "pending" ? (
+                  <span className="chip bg-amber-100 text-amber-800">Por subir</span>
+                ) : (
+                  <span className="chip bg-emerald-100 text-emerald-800">
+                    Subido{o.number !== undefined && ` · pedido #${o.number}`}
+                    {o.serverTotal !== undefined && o.serverTotal !== o.total && ` · total actualizado ${formatSoles(o.serverTotal)}`}
+                  </span>
+                )}
+                <span className="cifra">{formatSoles(o.serverTotal ?? o.total)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {ordering && route?.catalog ? (
+        <OfflineOrderForm catalog={route.catalog} today={limaDay(new Date())} onSave={saveOrder} onClose={() => setOrdering(false)} />
+      ) : !route ? (
         ready && !online ? (
           <EmptyState text="Descarga tu hoja con señal antes de salir." />
         ) : (
@@ -245,8 +308,8 @@ function SheetCard({
   onSave,
 }: {
   sheet: RouteSheet;
-  opOf: Map<string, OfflineOp>;
-  onSave: (c: RouteCustomer, o: RouteOrder, op: Pick<OfflineOp, "lines" | "paid" | "method">) => Promise<void>;
+  opOf: Map<string, DeliverOp>;
+  onSave: (c: RouteCustomer, o: RouteOrder, op: Pick<DeliverOp, "lines" | "paid" | "method">) => Promise<void>;
 }) {
   const [open, setOpen] = useState<string | null>(null); // order being delivered
   const load = s.status === "EN_RUTA" ? "Carga del vehículo" : "Para cargar";

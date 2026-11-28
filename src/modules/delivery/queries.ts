@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/server/db";
 import {
   accountMovements,
+  customerPrices,
   customers,
   deliverySheets,
   locations,
@@ -20,8 +21,10 @@ import {
 } from "@/server/db/schema";
 import { locationLots, warehouseLots } from "@/modules/inventory";
 import { balancesByCustomer } from "@/modules/accounts";
+import { nextVisitDate } from "@/modules/customers";
 import { buildPicking } from "./picking";
 import { buildRouteSnapshot, type RouteSnapshot } from "./route-snapshot";
+import { buildOrderCatalog, CATALOG_LIMITS } from "./order-catalog";
 
 const pending = eq(orders.status, "PENDIENTE");
 
@@ -290,4 +293,48 @@ export async function getMyRoute(user: { id: string; role: Role }, today: string
     Object.fromEntries(sheetIds.map((id, i) => [id, pickings[i]])),
     Object.assign({}, ...pickings.map((p) => p.packagings)),
   );
+}
+
+/**
+ * Sale catalog for orders without signal: all routes (with their next visit after `today`), active customers, active products' packagings
+ * at their sale price, and special prices. Only these columns are read (never costs). Each list reads one row over its limit to detect it.
+ */
+export async function getOrderCatalog(today: string) {
+  const activeProduct = eq(products.active, true);
+  const [routeRows, customerRows, packRows, special] = await Promise.all([
+    db.select({ id: routes.id, name: routes.name, days: routes.days }).from(routes),
+    db
+      .select({ id: customers.id, name: customers.name, routeId: customers.routeId, routeOrder: customers.routeOrder, address: customers.address })
+      .from(customers)
+      .where(eq(customers.active, true))
+      .limit(CATALOG_LIMITS.customers + 1),
+    db
+      .select({
+        productId: products.id,
+        productName: products.name,
+        sku: products.sku,
+        packagingId: packagings.id,
+        packagingName: packagings.name,
+        factor: packagings.factor,
+        price: packagings.salePrice,
+      })
+      .from(packagings)
+      .innerJoin(products, eq(products.id, packagings.productId))
+      .where(activeProduct)
+      .limit(CATALOG_LIMITS.packagings + 1),
+    db
+      .select({ customerId: customerPrices.customerId, packagingId: customerPrices.packagingId, price: customerPrices.price })
+      .from(customerPrices)
+      .innerJoin(customers, eq(customers.id, customerPrices.customerId))
+      .innerJoin(packagings, eq(packagings.id, customerPrices.packagingId))
+      .innerJoin(products, eq(products.id, packagings.productId))
+      .where(and(eq(customers.active, true), activeProduct))
+      .limit(CATALOG_LIMITS.special + 1),
+  ]);
+  return buildOrderCatalog({
+    routes: routeRows.map((r) => ({ id: r.id, name: r.name, nextVisit: nextVisitDate(r.days, today) })),
+    customers: customerRows,
+    packagings: packRows,
+    special,
+  });
 }
