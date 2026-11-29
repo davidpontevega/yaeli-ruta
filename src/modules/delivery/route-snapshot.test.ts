@@ -1,14 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRouteSnapshot, type RouteRow } from "./route-snapshot";
+import { buildDebtors, buildRouteSnapshot, type RouteRow } from "./route-snapshot";
+import { CATALOG_LIMITS } from "./order-catalog";
 
 const base: RouteRow = {
   sheetId: "s1",
   sheetNumber: 7,
   sheetStatus: "EN_RUTA",
   sheetDate: "2026-11-28",
+  routeId: "r1",
   routeName: "Norte",
   vehicleName: "Moto",
+  driverId: "u1",
   driverName: "Luis",
   customerId: "c1",
   customerName: "Bodega Ana",
@@ -121,4 +124,46 @@ test("no cost or margin field leaks, even if rows and pickings carry them", () =
   const keys = [...json.matchAll(/"([^"]+)":/g)].map((m) => m[1]);
   assert.ok(keys.length > 0);
   for (const k of keys) assert.doesNotMatch(k, /cost|costo|margin|margen|%/i, k);
+});
+
+test("sheet carries its route and driver ids", () => {
+  const [s] = buildRouteSnapshot([base], {}, {}, {});
+  assert.deepEqual([s.routeId, s.driverId], ["r1", "u1"]);
+});
+
+const debtor = { id: "c1", name: "Bodega Ana", routeId: "r1", routeName: "Norte", balance: 2000 };
+
+test("buildDebtors: only balance > 0, route filter, sorted by route then name", () => {
+  const rows = [
+    debtor,
+    { ...debtor, id: "c2", name: "Abarrotes Zoe", balance: 0 },
+    { ...debtor, id: "c3", name: "Tienda Beto", routeId: "r2", routeName: "Centro" },
+    { ...debtor, id: "c4", name: "Abarrotes Al", balance: 500 },
+  ];
+  assert.deepEqual(
+    buildDebtors(rows, null)?.map((d) => [d.id, d.debt]),
+    [
+      ["c3", 2000],
+      ["c4", 500],
+      ["c1", 2000],
+    ],
+  );
+  assert.deepEqual(
+    buildDebtors(rows, ["r1"])?.map((d) => d.id),
+    ["c4", "c1"],
+  );
+  assert.deepEqual(buildDebtors(rows, []), []);
+});
+
+test("buildDebtors: over the limit → null", () => {
+  const many = Array.from({ length: CATALOG_LIMITS.customers + 1 }, (_, i) => ({ ...debtor, id: `c${i}` }));
+  assert.equal(buildDebtors(many, null), null);
+  assert.equal(buildDebtors(many.slice(1), null)?.length, CATALOG_LIMITS.customers);
+});
+
+test("buildDebtors: no credit limit, phone, cost or margin leaks", () => {
+  const dirty = { ...debtor, creditLimit: 5000, phone: "999", costo: 900, averageCost: 900, margin: 600 };
+  assert.deepEqual(buildDebtors([dirty], null), [{ id: "c1", name: "Bodega Ana", routeId: "r1", routeName: "Norte", debt: 2000 }]);
+  const keys = [...JSON.stringify(buildDebtors([dirty], null)).matchAll(/"([^"]+)":/g)].map((m) => m[1]);
+  for (const k of keys) assert.doesNotMatch(k, /cost|costo|margin|margen|credit|limit|phone/i, k);
 });

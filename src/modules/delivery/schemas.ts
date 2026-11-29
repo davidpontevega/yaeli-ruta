@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_AMOUNT } from "@/lib/money";
 import { solesSchema } from "@/lib/money-schema";
 import { PAYMENT_METHOD_IDS } from "@/lib/payment";
 import { deliverySchema, orderSchema } from "@/modules/orders";
@@ -31,7 +32,17 @@ const deliverOpSchema = z.object({
 // New order taken without signal (spec 026): the same fields as the online form; `id` is the op's, never an order to edit.
 const orderOpSchema = orderSchema.omit({ id: true }).extend({ kind: z.literal("order"), id: z.uuid() });
 
-export const offlineOpSchema = z.union([deliverOpSchema, orderOpSchema]);
+// Payment of old debt without signal (spec 028). `amount` already in céntimos; `sheetId` null = not tied to a sheet (owner only).
+const paymentOpSchema = z.object({
+  kind: z.literal("payment"),
+  id: z.uuid(),
+  customerId: z.uuid(),
+  amount: z.number().int().min(1).max(MAX_AMOUNT),
+  method: z.enum(PAYMENT_METHOD_IDS),
+  sheetId: z.uuid().nullable(),
+});
+
+export const offlineOpSchema = z.union([deliverOpSchema, orderOpSchema, paymentOpSchema]);
 export type OfflineOpInput = z.infer<typeof offlineOpSchema>;
 
 export const syncSchema = z.object({ ops: z.array(offlineOpSchema).min(1).max(50) });

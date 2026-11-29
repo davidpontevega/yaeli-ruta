@@ -20,10 +20,12 @@ import {
   type Role,
 } from "@/server/db/schema";
 import { locationLots, warehouseLots } from "@/modules/inventory";
-import { balancesByCustomer } from "@/modules/accounts";
+import { balancesByCustomer, listDebtors } from "@/modules/accounts";
+import { canSee } from "@/lib/menus";
 import { nextVisitDate } from "@/modules/customers";
 import { buildPicking } from "./picking";
-import { buildRouteSnapshot, type RouteSnapshot } from "./route-snapshot";
+import { buildDebtors, buildRouteSnapshot, type RouteSnapshot } from "./route-snapshot";
+import { sheetFor } from "./offline-queue";
 import { buildOrderCatalog, CATALOG_LIMITS } from "./order-catalog";
 
 const pending = eq(orders.status, "PENDIENTE");
@@ -248,8 +250,10 @@ export async function getMyRoute(user: { id: string; role: Role }, today: string
       sheetNumber: deliverySheets.number,
       sheetStatus: deliverySheets.status,
       sheetDate: deliverySheets.date,
+      routeId: deliverySheets.routeId,
       routeName: routes.name,
       vehicleName: locations.name,
+      driverId: deliverySheets.driverId,
       driverName: drivers.name,
       customerId: customers.id,
       customerName: customers.name,
@@ -293,6 +297,22 @@ export async function getMyRoute(user: { id: string; role: Role }, today: string
     Object.fromEntries(sheetIds.map((id, i) => [id, pickings[i]])),
     Object.assign({}, ...pickings.map((p) => p.packagings)),
   );
+}
+
+/**
+ * Who the user can collect old debt from without signal (spec 028). Owner who sees Clientes: debtors of every route.
+ * Otherwise only debtors of the routes of the user's own EN_RUTA sheets (none → can't collect).
+ */
+export async function getDebtors(
+  me: { id: string; role: Role; hiddenMenus: readonly string[] },
+  sheets: RouteSnapshot["sheets"],
+): Promise<{ canCollect: boolean; debtors: RouteSnapshot["debtors"] }> {
+  if (canSee("/clientes", me.role, me.hiddenMenus)) return { canCollect: true, debtors: buildDebtors(await listDebtors({ routeId: "" }), null) };
+  const routeIds = [...new Set(sheets.filter((s) => sheetFor([s], s.routeId, me)).map((s) => s.routeId))];
+  if (!routeIds.length) return { canCollect: false, debtors: [] };
+  // ponytail: listDebtors also computes debt age (unused here); 1–2 routes a day.
+  const rows = await Promise.all(routeIds.map((routeId) => listDebtors({ routeId })));
+  return { canCollect: true, debtors: buildDebtors(rows.flat(), routeIds) };
 }
 
 /**

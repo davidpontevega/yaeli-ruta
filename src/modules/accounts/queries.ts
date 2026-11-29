@@ -69,6 +69,7 @@ export async function listDebtors(f: { routeId: string }) {
       name: customers.name,
       phone: customers.phone,
       creditLimit: customers.creditLimit,
+      routeId: routes.id,
       routeName: routes.name,
       balance,
     })

@@ -3,5 +3,5 @@ import { MyRoute } from "@/modules/delivery";
 
 export default async function MyRoutePage() {
   const me = await requireUser();
-  return <MyRoute userId={me.id} />;
+  return <MyRoute userId={me.id} role={me.role} />;
 }

@@ -2,7 +2,7 @@
 // Every output object is built field by field (allowlist): costs and margins never reach the phone even if a row carries them.
 import { formatQty } from "@/lib/quantity";
 import type { Picking } from "./picking";
-import type { OrderCatalog } from "./order-catalog";
+import { CATALOG_LIMITS, type OrderCatalog } from "./order-catalog";
 
 /** One row per order line (order and customer null for a sheet without orders), in any order. */
 export type RouteRow = {
@@ -10,8 +10,10 @@ export type RouteRow = {
   sheetNumber: number;
   sheetStatus: "PREPARANDO" | "EN_RUTA" | "LIQUIDADA";
   sheetDate: string;
+  routeId: string;
   routeName: string;
   vehicleName: string;
+  driverId: string | null;
   driverName: string | null;
   customerId: string | null;
   customerName: string | null;
@@ -53,8 +55,10 @@ export type RouteSheet = {
   number: number;
   status: RouteRow["sheetStatus"];
   date: string;
+  routeId: string;
   routeName: string;
   vehicleName: string;
+  driverId: string | null; // null = the owner delivers
   driverName: string | null;
   customers: RouteCustomer[];
   load: {
@@ -64,8 +68,19 @@ export type RouteSheet = {
     noWeight: number;
   };
 };
+/** Customer who owes, to collect without signal (spec 028). */
+export type SnapshotDebtor = { id: string; name: string; routeId: string; routeName: string; debt: number };
 // catalog: to take orders without signal (spec 026); null when the user can't order or it is too big. Snapshots saved before 026 lack both.
-export type RouteSnapshot = { userId: string; downloadedAt: string; sheets: RouteSheet[]; canOrder: boolean; catalog: OrderCatalog | null };
+// debtors: to collect old debt without signal (spec 028); null when too many. Snapshots saved before 028 lack canCollect/debtors (no collecting).
+export type RouteSnapshot = {
+  userId: string;
+  downloadedAt: string;
+  sheets: RouteSheet[];
+  canOrder: boolean;
+  catalog: OrderCatalog | null;
+  canCollect?: boolean;
+  debtors?: SnapshotDebtor[] | null;
+};
 
 const noLoad: Picking = { floors: [], short: [], weight: { grams: 0, noWeight: 0 } };
 
@@ -103,8 +118,10 @@ export function buildRouteSnapshot(
         number: r.sheetNumber,
         status: r.sheetStatus,
         date: r.sheetDate,
+        routeId: r.routeId,
         routeName: r.routeName,
         vehicleName: r.vehicleName,
+        driverId: r.driverId,
         driverName: r.driverName,
         customers: [],
         load: summarizeLoad(pickings[r.sheetId] ?? noLoad, packs),
@@ -139,4 +156,19 @@ export function buildRouteSnapshot(
     for (const c of s.customers) c.orders.sort((a, b) => a.number - b.number);
   }
   return [...sheets.values()];
+}
+
+/**
+ * Debtors the phone keeps (balance > 0), only of `routeIds` (null = every route), by route then name.
+ * Null when more than CATALOG_LIMITS.customers. Built field by field: credit limit and costs never reach the phone.
+ */
+export function buildDebtors(
+  rows: { id: string; name: string; routeId: string; routeName: string; balance: number }[],
+  routeIds: string[] | null,
+): SnapshotDebtor[] | null {
+  const debtors = rows
+    .filter((r) => r.balance > 0 && (!routeIds || routeIds.includes(r.routeId)))
+    .map((r) => ({ id: r.id, name: r.name, routeId: r.routeId, routeName: r.routeName, debt: r.balance }));
+  if (debtors.length > CATALOG_LIMITS.customers) return null;
+  return debtors.sort((a, b) => a.routeName.localeCompare(b.routeName, "es") || a.name.localeCompare(b.name, "es"));
 }

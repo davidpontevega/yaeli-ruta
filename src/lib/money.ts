@@ -1,3 +1,5 @@
+export const MAX_AMOUNT = 100_000_000; // S/ 1 millón per movement
+
 /** "2.5" | "2,50" | "S/ 2.50" → 250 céntimos. null si no es un monto válido (máx. 2 decimales, no negativo). */
 export function parseSoles(texto: string): number | null {
   const m = texto.trim().replace(/^S\/\s*/i, "").replace(",", ".").match(/^(\d+)(?:\.(\d{1,2}))?$/);

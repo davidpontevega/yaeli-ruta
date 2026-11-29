@@ -9,7 +9,8 @@ import type { FormState } from "@/lib/form-state";
 import { formatSoles } from "@/lib/money";
 import { todayInLima } from "@/modules/inventory";
 import { adjustmentSchema, initialDebtsSchema, paymentSchema } from "./schemas";
-import { addPayment, lockedBalance } from "./ledger";
+import { lockedBalance } from "./ledger";
+import { PaymentError, registerPaymentInTx } from "./payment";
 
 const refresh = (customerId?: string) => {
   revalidatePath("/deudores", "layout");
@@ -69,15 +70,12 @@ export async function registerPayment(_: FormState, form: FormData): Promise<For
   const input = paymentSchema.safeParse(Object.fromEntries(form));
   if (!input.success) return { error: input.error.issues[0].message };
   const { customerId, amount, method } = input.data;
-  const error = await db.transaction(async (tx) => {
-    const balance = await lockedBalance(tx, customerId);
-    if (balance === null) return "El cliente no existe";
-    if (amount > balance) return balance > 0 ? `El cliente debe ${formatSoles(balance)}` : "El cliente no tiene deuda";
-    await addPayment(tx, { customerId, amount, method, userId: me.id });
-    await audit(tx, { actorId: me.id, action: "account.payment", entity: "customer", entityId: customerId, details: { amount, method } });
-    return null;
-  });
-  if (error) return { error };
+  try {
+    await db.transaction((tx) => registerPaymentInTx(tx, { customerId, amount, method }, me.id));
+  } catch (e) {
+    if (e instanceof PaymentError) return { error: e.message };
+    throw e;
+  }
   refresh(customerId);
   return { ok: `Cobro de ${formatSoles(amount)} registrado` };
 }

@@ -1,8 +1,9 @@
-// Deliveries (spec 025) and new orders (spec 026) saved on the phone without signal, waiting to be uploaded. Pure: no IndexedDB, no fetch.
-import { formatSoles } from "@/lib/money";
+// Deliveries (spec 025), new orders (spec 026) and debt payments (spec 028) saved on the phone without signal, waiting to be uploaded. Pure: no IndexedDB, no fetch.
+import { formatSoles, MAX_AMOUNT, parseSoles } from "@/lib/money";
 import type { PAYMENT_METHOD_IDS } from "@/lib/payment";
 import { MAX_QTY, type Line } from "@/lib/order-math";
-import type { RouteOrder, RouteSheet } from "./route-snapshot";
+import type { Role } from "@/server/db/schema";
+import type { RouteOrder, RouteSheet, SnapshotDebtor } from "./route-snapshot";
 
 type BaseOp = {
   id: string;
@@ -35,11 +36,23 @@ export type OrderOp = BaseOp & {
   serverTotal?: number;
 };
 
-export type OfflineOp = DeliverOp | OrderOp;
+/** Payment of old debt without an order (spec 028). `sheetId` = own EN_RUTA sheet of the customer's route; `sentAt` = when the server stored it (server clock). */
+export type PaymentOp = BaseOp & {
+  kind: "payment";
+  customerId: string;
+  amount: number; // céntimos
+  method: (typeof PAYMENT_METHOD_IDS)[number];
+  sheetId: string | null;
+  sentAt?: string;
+};
 
-export const isDeliver = (o: OfflineOp): o is DeliverOp => o.kind !== "order";
+export type OfflineOp = DeliverOp | OrderOp | PaymentOp;
 
-export type SyncResult = { id: string; result: "ok" | "duplicate" | "rejected"; reason?: string; number?: number; total?: number };
+export const isDeliver = (o: OfflineOp): o is DeliverOp => !o.kind || o.kind === "deliver";
+export const isPayment = (o: OfflineOp): o is PaymentOp => o.kind === "payment";
+
+// at: server time (ISO) a payment was stored (spec 028), comparable with the snapshot's downloadedAt.
+export type SyncResult = { id: string; result: "ok" | "duplicate" | "rejected"; reason?: string; number?: number; total?: number; at?: string };
 
 /** YYYY-MM-DD in Lima. */
 export const limaDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Lima" });
@@ -66,8 +79,10 @@ export function validateOp(order: RouteOrder, debt: number, op: Pick<DeliverOp, 
 /**
  * The sheets as they will be once the queue is uploaded: each op marks its order ENTREGADO and moves the customer's debt.
  * Only orders still PENDIENTE in the snapshot are touched, so a sheet downloaded after the upload is not counted twice. Rejected ops and new orders don't apply.
+ * Debt payments lower the debt (see offlinePaid).
  */
-export function applyQueue(sheets: RouteSheet[], ops: OfflineOp[]): RouteSheet[] {
+export function applyQueue(sheets: RouteSheet[], ops: OfflineOp[], downloadedAt?: string): RouteSheet[] {
+  const paid = offlinePaid(ops, downloadedAt);
   const byOrder = new Map(
     ops
       .filter(isDeliver)
@@ -77,7 +92,7 @@ export function applyQueue(sheets: RouteSheet[], ops: OfflineOp[]): RouteSheet[]
   return sheets.map((s) => ({
     ...s,
     customers: s.customers.map((c) => {
-      let debt = c.debt;
+      let debt = c.debt - (paid.get(c.id) ?? 0);
       const orders = c.orders.map((o) => {
         const op = byOrder.get(o.id);
         if (!op || o.status !== "PENDIENTE") return o;
@@ -95,14 +110,18 @@ export function applyQueue(sheets: RouteSheet[], ops: OfflineOp[]): RouteSheet[]
   }));
 }
 
-/** Server answers → ops (an uploaded new order keeps its number and server total): ok/duplicate are uploaded, rejected keep the reason. Ops without an answer stay as they were. */
-export function applyResults(ops: OfflineOp[], results: SyncResult[]): OfflineOp[] {
+/**
+ * Server answers → ops (an uploaded new order keeps its number and server total; a payment gets `sentAt` = the server's `at`, or `now` if missing): ok/duplicate are uploaded,
+ * rejected keep the reason. Ops without an answer stay as they were.
+ */
+export function applyResults(ops: OfflineOp[], results: SyncResult[], now = new Date().toISOString()): OfflineOp[] {
   const of = new Map(results.map((r) => [r.id, r]));
   return ops.map((o) => {
     const r = of.get(o.id);
     if (!r) return o;
     if (r.result === "rejected") return { ...o, state: "rejected", reason: r.reason };
     if (isDeliver(o)) return { ...o, state: "sent", reason: undefined };
+    if (isPayment(o)) return { ...o, state: "sent", reason: undefined, sentAt: r.at ?? now };
     return { ...o, state: "sent", reason: undefined, number: r.number ?? o.number, serverTotal: r.total ?? o.serverTotal };
   });
 }
@@ -122,4 +141,38 @@ export function validateOrderOp(op: Pick<OrderOp, "lines" | "deliveryOn">, today
   if (!/^\d{4}-\d{2}-\d{2}$/.test(op.deliveryOn)) return "Fecha de entrega inválida";
   if (op.deliveryOn < today) return "La fecha de entrega no puede ser pasada";
   return null;
+}
+
+/** Same checks (and texts) as paymentSchema and registerPayment; null when it is valid. `amount` = what was typed, `debt` = local debt. */
+export function validatePaymentOp(debt: number, amount: string): string | null {
+  const v = parseSoles(amount);
+  if (v === null || v <= 0) return `Monto inválido: "${amount}"`;
+  if (v > MAX_AMOUNT) return "Monto demasiado alto";
+  if (debt <= 0) return "El cliente no tiene deuda";
+  if (v > debt) return `El cliente debe ${formatSoles(debt)}`;
+  return null;
+}
+
+/** Sheet a payment on `routeId` belongs to: my EN_RUTA sheet of that route (the owner's = without driver); null if none. */
+export function sheetFor(sheets: RouteSheet[], routeId: string, me: { id: string; role: Role }): string | null {
+  const mine = (s: RouteSheet) => s.driverId === me.id || (me.role === "DUENO" && s.driverId === null);
+  return sheets.find((s) => s.status === "EN_RUTA" && s.routeId === routeId && mine(s))?.id ?? null;
+}
+
+/**
+ * Céntimos paid per customer by queued payments that the downloaded debt doesn't include yet: pending ones, and sent ones uploaded after the
+ * download (`sentAt > downloadedAt`). Rejected never. Without `downloadedAt`, only pending ones.
+ */
+export function offlinePaid(ops: OfflineOp[], downloadedAt?: string): Map<string, number> {
+  const paid = new Map<string, number>();
+  for (const o of ops)
+    if (isPayment(o) && (o.state === "pending" || (o.state === "sent" && downloadedAt !== undefined && (o.sentAt ?? "") > downloadedAt)))
+      paid.set(o.customerId, (paid.get(o.customerId) ?? 0) + o.amount);
+  return paid;
+}
+
+/** Debtors as they will be once the queue is uploaded. */
+export function applyDebtors(debtors: SnapshotDebtor[], ops: OfflineOp[], downloadedAt: string): SnapshotDebtor[] {
+  const paid = offlinePaid(ops, downloadedAt);
+  return debtors.map((d) => ({ ...d, debt: d.debt - (paid.get(d.id) ?? 0) }));
 }

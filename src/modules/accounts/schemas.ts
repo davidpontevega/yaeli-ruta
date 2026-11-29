@@ -1,8 +1,7 @@
 import { z } from "zod";
-import { parseSoles } from "@/lib/money";
+import { MAX_AMOUNT, parseSoles } from "@/lib/money";
 import { PAYMENT_METHOD_IDS } from "@/lib/payment";
 
-export const MAX_AMOUNT = 100_000_000; // S/ 1 millón per movement
 const amount = z
   .string()
   .transform((s, ctx) => {

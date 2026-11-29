@@ -387,13 +387,13 @@ export const orderItems = pgTable(
   ],
 );
 
-// Deliveries and new orders made without signal (specs 025, 026): the id comes from the phone, so a re-sent one is a no-op.
+// Deliveries, new orders and debt payments made without signal (specs 025, 026, 028): the id comes from the phone, so a re-sent one is a no-op.
 export const offlineOps = pgTable("operaciones_offline", {
   id: uuid("id").primaryKey(),
   userId: uuid("usuario_id")
     .notNull()
     .references(() => users.id),
-  orderId: uuid("pedido_id").references(() => orders.id), // null only while an offline new order's tx runs (spec 026)
+  orderId: uuid("pedido_id").references(() => orders.id), // null while an offline new order's tx runs (026) and for debt payments (028)
   createdAt: createdAt(),
 });
 
