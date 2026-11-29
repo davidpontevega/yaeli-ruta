@@ -15,6 +15,7 @@ test("menuKeyFor", () => {
   assert.equal(menuKeyFor("/stock?falta=1"), "stock");
   assert.equal(menuKeyFor("/reparto/9"), "pedidos");
   assert.equal(menuKeyFor("/mi-ruta"), "mi-ruta");
+  assert.equal(menuKeyFor("/ayuda"), "ayuda");
 });
 
 test("canSee", () => {
@@ -25,6 +26,8 @@ test("canSee", () => {
   assert.equal(canSee("/menus", "REPARTIDOR", ["inicio"]), true);
   assert.equal(canSee("/mi-ruta", "REPARTIDOR", []), true);
   assert.equal(canSee("/mi-ruta", "DUENO", ["mi-ruta"]), false);
+  assert.equal(canSee("/ayuda", "REPARTIDOR", []), true);
+  assert.equal(canSee("/ayuda", "DUENO", ["ayuda"]), false);
 });
 
 test("firstAllowed", () => {
@@ -32,7 +35,8 @@ test("firstAllowed", () => {
   assert.equal(firstAllowed("DUENO", ["inicio"]), "/pedidos");
   assert.equal(firstAllowed("REPARTIDOR", ["inicio"]), "/mi-ruta");
   assert.equal(firstAllowed("REPARTIDOR", ["inicio", "mi-ruta"]), "/stock");
-  assert.equal(firstAllowed("REPARTIDOR", ["inicio", "mi-ruta", "stock", "vencimientos", "productos"]), "/login");
+  assert.equal(firstAllowed("REPARTIDOR", ["inicio", "mi-ruta", "stock", "vencimientos", "productos"]), "/ayuda");
+  assert.equal(firstAllowed("REPARTIDOR", ["inicio", "mi-ruta", "stock", "vencimientos", "productos", "ayuda"]), "/login");
 });
 
 test("sanitizeHidden", () => {
@@ -40,6 +44,6 @@ test("sanitizeHidden", () => {
   assert.deepEqual(sanitizeHidden(["pedidos", "stock"], "REPARTIDOR", false), { ok: true, hidden: ["stock"] });
   assert.deepEqual(sanitizeHidden(["ajustes", "inicio"], "DUENO", true), { ok: true, hidden: ["inicio"] });
   assert.deepEqual(sanitizeHidden(["ajustes"], "DUENO", false), { ok: true, hidden: ["ajustes"] });
-  const all = ["inicio", "mi-ruta", "stock", "vencimientos", "productos"];
+  const all = ["inicio", "mi-ruta", "stock", "vencimientos", "productos", "ayuda"];
   assert.deepEqual(sanitizeHidden(all, "REPARTIDOR", false), { ok: false, error: "Deja al menos una pantalla" });
 });

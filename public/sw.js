@@ -1,6 +1,7 @@
-// Service worker (spec 024): opens "Mi ruta de hoy" without signal.
-// It only reads the cache; the page writes it when it downloads the route (src/lib/offline-store.ts, same cache name).
+// Service worker (specs 024, 029): opens "Mi ruta de hoy" and "Ayuda" without signal.
+// It only reads the caches; each page writes its own (src/lib/offline-store.ts, same cache names).
 const SHELL = "yr-shell-v1";
+const HELP_SHELL = "yr-shell-help-v1";
 const PAGE = "/mi-ruta";
 const WAIT_MS = 5000;
 
@@ -10,24 +11,36 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("yr-shell-") && k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("yr-shell-") && k !== SHELL && k !== HELP_SHELL).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-const cached = (url) => caches.open(SHELL).then((c) => c.match(url, { ignoreSearch: true }));
+// Any cache: assets saved with one page may be used by the other.
+const cached = (url) => caches.match(url, { ignoreSearch: true });
 
 const offline = () => new Response("Sin señal", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 
-// Network first, at most WAIT_MS; then the saved route page (other screens redirect to it).
+// Network first, at most WAIT_MS; then that page's saved copy (/mi-ruta, /ayuda), else the route page (other screens redirect to it).
 async function navigate(request) {
   const net = fetch(request);
   try {
     return await Promise.race([net, new Promise((_, fail) => setTimeout(() => fail(new Error("timeout")), WAIT_MS))]);
   } catch {
-    const page = await cached(PAGE);
-    if (page) return new URL(request.url).pathname === PAGE ? page : Response.redirect(PAGE, 302);
+    const own = await cached(new URL(request.url).pathname);
+    if (own) return own;
+    if (await cached(PAGE)) return Response.redirect(PAGE, 302);
     return net.catch(offline);
+  }
+}
+
+// Manual screenshots are regenerated under the same name: network first (at most WAIT_MS), then the saved copy.
+async function manual(request) {
+  const net = fetch(request);
+  try {
+    return await Promise.race([net, new Promise((_, fail) => setTimeout(() => fail(new Error("timeout")), WAIT_MS))]);
+  } catch {
+    return (await cached(request)) ?? net.catch(offline);
   }
 }
 
@@ -40,6 +53,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (request.mode === "navigate") event.respondWith(navigate(request));
   else if (isAsset(url.pathname)) event.respondWith(cached(request).then((hit) => hit ?? fetch(request)));
+  else if (url.pathname.startsWith("/manual/")) event.respondWith(manual(request));
 });
 
 // Daily alert (spec 027). Same tag: today's notification replaces yesterday's.

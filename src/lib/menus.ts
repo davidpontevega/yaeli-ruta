@@ -36,6 +36,7 @@ export const MENUS = [
   },
   { key: "ajustes", label: "Ajustes", group: "Más", owner: true, href: "/catalogo", prefixes: ["/catalogo"] },
   { key: "usuarios", label: "Usuarios y PIN", group: "Más", owner: true, href: "/usuarios", prefixes: ["/usuarios"] },
+  { key: "ayuda", label: "Ayuda", group: "Más", href: "/ayuda", prefixes: ["/ayuda"] },
 ] as const satisfies readonly { key: string; label: string; group: string; owner?: boolean; href: string; prefixes: readonly string[] }[];
 
 export type MenuKey = (typeof MENUS)[number]["key"];

@@ -5,6 +5,7 @@ import { getPurchase, landedUnitCost } from "@/modules/purchases";
 import { isDocumentReaderEnabled } from "@/server/ai/document-reader";
 import { listCatalogOptions, listProducts, quickCreateProduct } from "@/modules/catalog";
 import { ReceiptForm, getLastCosts, listLocations, listReadAliases, listSupplierNames } from "@/modules/inventory";
+import { HelpLink } from "@/modules/help";
 
 export default async function NewReceiptPage({ searchParams }: PageProps<"/recepciones/nueva">) {
   await requireUser("DUENO");
@@ -21,7 +22,10 @@ export default async function NewReceiptPage({ searchParams }: PageProps<"/recep
   return (
     <section className="flex flex-col gap-4">
       {purchase ? <BackLink href={`/compras/${purchase.id}`} label={`Lista #${purchase.number}`} /> : <BackLink href="/stock" label="Stock" />}
-      <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Llegó mercadería{purchase && ` · lista #${purchase.number}`}</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Llegó mercadería{purchase && ` · lista #${purchase.number}`}</h1>
+        <HelpLink id="llego" />
+      </div>
       {purchase && purchase.status !== "BORRADOR" && (
         <p className="tarjeta text-sm text-amber-700">
           Esta lista ya fue {purchase.status === "RECIBIDA" ? "recibida" : "anulada"}; no se puede recibir otra vez.

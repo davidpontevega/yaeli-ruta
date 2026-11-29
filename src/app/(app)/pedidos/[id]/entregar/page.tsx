@@ -7,6 +7,7 @@ import { getCustomer } from "@/modules/customers";
 import { stockByProduct } from "@/modules/inventory";
 import { balancesByCustomer } from "@/modules/accounts";
 import { DeliveryForm, getOrder } from "@/modules/orders";
+import { HelpLink } from "@/modules/help";
 
 export default async function DeliverOrderPage({ params }: PageProps<"/pedidos/[id]/entregar">) {
   await requireUser("DUENO");
@@ -30,6 +31,9 @@ export default async function DeliverOrderPage({ params }: PageProps<"/pedidos/[
           <h1 className="text-[22px] font-bold leading-tight tracking-tight md:text-[26px]">Entregar pedido #{order.number}</h1>
           <p className="truncate text-muted">{customer?.name}</p>
         </div>
+        <span className="ml-auto">
+          <HelpLink id="entregar-oficina" />
+        </span>
       </div>
       <DeliveryForm
         orderId={order.id}

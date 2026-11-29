@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/auth";
 import { BackLink } from "@/components/ui/back-link";
+import { HelpLink } from "@/modules/help";
 import {
   LoadActions,
   PickingList,
@@ -25,7 +26,10 @@ export default async function DeliverySheetPage({ params }: PageProps<"/reparto/
   return (
     <section className="flex flex-col gap-4">
       <BackLink href={`/reparto?fecha=${sheet.date}`} label="Reparto" />
-      <h1 className="text-[22px] font-bold tracking-tight md:text-[26px] print:hidden">Hoja de ruta #{sheet.number}</h1>
+      <div className="flex items-center justify-between gap-2 print:hidden">
+        <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Hoja de ruta #{sheet.number}</h1>
+        <HelpLink id={sheet.status === "EN_RUTA" ? "cerrar" : "cargar"} />
+      </div>
       <SheetStepper step={sheetStep(sheet.status, sheet.orders.length)} />
       {sheet.status !== "LIQUIDADA" && <SheetDriverForm sheetId={sheet.id} driverId={sheet.driverId} drivers={drivers} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">

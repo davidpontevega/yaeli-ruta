@@ -1,7 +1,7 @@
 ---
 id: 029
 title: Manual con fotos — "Ayuda" dentro de la app
-status: approved
+status: done
 module: help
 ---
 
@@ -75,13 +75,13 @@ Verificado con Grep:
 Nuevo: módulo `help` (no existe nada de ayuda).
 
 ## Tareas
-- [ ] T1 — Menú `ayuda` (Más, sin `owner`) + pestaña en `SECTIONS` + casos en test · `src/lib/menus.ts`, `src/lib/menus.test.ts`, `src/components/app-nav.tsx`
-- [ ] T2 — Tipos y contenido de las 23 guías (español simple, una acción por paso, 1 captura por guía, 2–3 solo si cambia la pantalla) · `src/modules/help/guides.ts`
-- [ ] T3 — `visibleGuides`, `matchGuide` + test (repartidor no ve D, menú oculto quita guía, búsqueda sin tildes, AC10 sobre `GUIDES`, `file` únicos) · `src/modules/help/help-filter.ts`, `help-filter.test.ts`
-- [ ] T4 — Script de capturas (AC8, AC9): lanza Chrome `--headless=new --remote-debugging-port=0` con perfil temporal, lee `DevToolsActivePort`; `Fetch.enable` guarda (no-GET → `failRequest` + error); sesión por rol (token aleatorio, `sha256`, `dispositivo "__prueba__ manual-shots"`, expira en 30 min) → cookie `yr_sesion`; 390×844 DPR 2 móvil; `click` = `querySelector(...).click()` para abrir formularios; `offline` = `Network.emulateNetworkConditions`; webp q≈60 · `scripts/manual-shots.mts`, `public/manual/*.webp`
-- [ ] T5 — `HelpPage` (cliente: buscador, índice, secciones con ancla, estilos `print:`) + página · `src/modules/help/components/help-page.tsx`, `src/modules/help/index.ts`, `src/app/(app)/ayuda/page.tsx`
-- [ ] T6 — Offline (AC6): `cacheShell` con nombre de caché + `shellUrls` exportado; `my-route.tsx` lo importa; `HelpPage` guarda `/ayuda` + imágenes visibles en `yr-shell-help-v1`; SW: `caches.match` en todas, `/ayuda` sin señal sirve su copia, `/manual/` como asset, `activate` conserva ambas · `src/lib/offline-store.ts`, `src/modules/delivery/components/my-route.tsx`, `src/modules/help/components/help-page.tsx`, `public/sw.js`
-- [ ] T7 — `HelpLink` ("?" con `aria-label="Ayuda"`) y colocarlo en las 6 páginas (AC5) · `src/modules/help/components/help-link.tsx`, `src/modules/help/index.ts`, `src/app/(app)/recepciones/nueva/page.tsx`, `src/app/(app)/reparto/[id]/page.tsx`, `src/app/(app)/pedidos/[id]/entregar/page.tsx`, `src/app/(app)/pedidos/nuevo/page.tsx`, `src/app/(app)/mi-ruta/page.tsx`, `src/app/(app)/deudores/page.tsx`
+- [x] T1 — Menú `ayuda` (Más, sin `owner`) + pestaña en `SECTIONS` + casos en test · `src/lib/menus.ts`, `src/lib/menus.test.ts`, `src/components/app-nav.tsx`
+- [x] T2 — Tipos y contenido de las 23 guías (español simple, una acción por paso, 1 captura por guía, 2–3 solo si cambia la pantalla) · `src/modules/help/guides.ts`
+- [x] T3 — `visibleGuides`, `matchGuide` + test (repartidor no ve D, menú oculto quita guía, búsqueda sin tildes, AC10 sobre `GUIDES`, `file` únicos) · `src/modules/help/help-filter.ts`, `help-filter.test.ts`
+- [x] T4 — Script de capturas (AC8, AC9): lanza Chrome `--headless=new --remote-debugging-port=0` con perfil temporal, lee `DevToolsActivePort`; `Fetch.enable` guarda (no-GET → `failRequest` + error); sesión por rol (token aleatorio, `sha256`, `dispositivo "__prueba__ manual-shots"`, expira en 30 min) → cookie `yr_sesion`; 390×844 DPR 2 móvil; `click` = `querySelector(...).click()` para abrir formularios; `offline` = `Network.emulateNetworkConditions`; webp q≈60 · `scripts/manual-shots.mts`, `public/manual/*.webp`
+- [x] T5 — `HelpPage` (cliente: buscador, índice, secciones con ancla, estilos `print:`) + página · `src/modules/help/components/help-page.tsx`, `src/modules/help/index.ts`, `src/app/(app)/ayuda/page.tsx`
+- [x] T6 — Offline (AC6): `cacheShell` con nombre de caché + `shellUrls` exportado; `my-route.tsx` lo importa; `HelpPage` guarda `/ayuda` + imágenes visibles en `yr-shell-help-v1`; SW: `caches.match` en todas, `/ayuda` sin señal sirve su copia, `/manual/` como asset, `activate` conserva ambas · `src/lib/offline-store.ts`, `src/modules/delivery/components/my-route.tsx`, `src/modules/help/components/help-page.tsx`, `public/sw.js`
+- [x] T7 — `HelpLink` ("?" con `aria-label="Ayuda"`) y colocarlo en las 6 páginas (AC5) · `src/modules/help/components/help-link.tsx`, `src/modules/help/index.ts`, `src/app/(app)/recepciones/nueva/page.tsx`, `src/app/(app)/reparto/[id]/page.tsx`, `src/app/(app)/pedidos/[id]/entregar/page.tsx`, `src/app/(app)/pedidos/nuevo/page.tsx`, `src/app/(app)/mi-ruta/page.tsx`, `src/app/(app)/deudores/page.tsx`
 
 ## Paralelismo
 Paralelo: [T1] [T2] → Paralelo: [T3] [T4] → T5 → T6 → T7 (T5/T6/T7 comparten `help-page.tsx`/`index.ts`).
@@ -91,6 +91,7 @@ Paralelo: [T1] [T2] → Paralelo: [T3] [T4] → T5 → T6 → T7 (T5/T6/T7 compa
 - Las capturas salen de los datos demo (`reset-demo.mts`): los costos que aparecen en guías D son ficticios. `/manual/*.webp` pasa por `src/proxy.ts` (webp no está excluido) → solo con sesión. ponytail: un repartidor que adivine la URL de una captura D ve costos demo; si algún día se capturan datos reales, servirlas por route handler con rol.
 - El HTML guardado de `/ayuda` lleva nombre y menús del usuario: por eso va en `yr-shell-*` y se borra al salir.
 - Instalar en iPhone/Android no se puede capturar en headless: pasos solo en texto con el nombre exacto del botón.
+- Pendiente: re-ejecutar `scripts/manual-shots.mts` cuando JUAN tenga una hoja EN_RUTA de hoy; las capturas `mi-ruta`, `entregar`, `sin-senal`, `cobrar-deuda` del repartidor hoy salen vacías.
 
 ## Preguntas
 1. ¿Sin señal también para `/ayuda`? Recomendado: sí (T6, ~4 archivos; el repartidor tiene dudas justo en la ruta sin cobertura). Si no, se borra T6 y AC6.

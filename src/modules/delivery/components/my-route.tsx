@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { formatSoles } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { formatKg } from "@/lib/weight";
-import { cacheShell, clearRoute, deleteOps, putOp, readOps, readRoute, saveRoute } from "@/lib/offline-store";
+import { cacheShell, clearRoute, deleteOps, putOp, readOps, readRoute, saveRoute, shellUrls } from "@/lib/offline-store";
 import type { Role } from "@/server/db/schema";
 import type { RouteCustomer, RouteOrder, RouteSheet, RouteSnapshot, SnapshotDebtor } from "../route-snapshot";
 import {
@@ -40,20 +40,6 @@ function downloadedLabel(iso: string) {
   return day(d) === day(new Date()) ? `Descargado a las ${time}` : `Descargado el ${day(d)} a las ${time}`;
 }
 
-/** The page and the assets it loaded, for the service worker to open it without signal. */
-function shellUrls() {
-  const same = (u: string) => {
-    const url = new URL(u, location.href);
-    return url.origin === location.origin ? url.pathname + url.search : null;
-  };
-  const fromDom = [...document.querySelectorAll<HTMLScriptElement>("script[src]")].map((s) => s.src);
-  const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="preload"][as="font"]')].map((l) => l.href);
-  // Chunks loaded after hydration aren't in the DOM.
-  const loaded = performance.getEntriesByType("resource").map((e) => e.name);
-  const assets = [...fromDom, ...styles, ...loaded].map(same).filter((u): u is string => !!u && u.startsWith("/_next/static/"));
-  return ["/mi-ruta", ...assets];
-}
-
 /** Today's sheets for the phone: downloads with signal, keeps them in IndexedDB and reads from there without signal. */
 export function MyRoute({ userId, role }: { userId: string; role: Role }) {
   const [route, setRoute] = useState<RouteSnapshot | null>(null);
@@ -84,7 +70,7 @@ export function MyRoute({ userId, role }: { userId: string; role: Role }) {
       setExpired(false);
       await saveRoute(body);
       setRoute(body);
-      await cacheShell(shellUrls()).catch((e: unknown) => {
+      await cacheShell(shellUrls("/mi-ruta")).catch((e: unknown) => {
         console.error(e);
         setError("La hoja se guardó, pero la pantalla no: vuelve a tocar Actualizar antes de salir.");
       });

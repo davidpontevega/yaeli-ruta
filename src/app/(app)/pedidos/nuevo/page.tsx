@@ -6,6 +6,7 @@ import { getCustomer, specialPriceMap, listCustomers, listRoutes, nextVisitDate 
 import { todayInLima } from "@/modules/inventory";
 import { balancesByCustomer } from "@/modules/accounts";
 import { CustomerPicker, OrderForm, availableByProduct, lastOrderLines } from "@/modules/orders";
+import { HelpLink } from "@/modules/help";
 
 export default async function NewOrderPage({ searchParams }: PageProps<"/pedidos/nuevo">) {
   await requireUser("DUENO");
@@ -17,7 +18,10 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/pedidos
     return (
       <section className="flex flex-col gap-4">
         <BackLink href="/pedidos" label="Pedidos" />
-        <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Nuevo pedido</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Nuevo pedido</h1>
+          <HelpLink id="pedido" />
+        </div>
         <p className="-mt-2 text-sm text-muted">¿Para quién es el pedido? Elige el cliente o búscalo.</p>
         <CustomerPicker customers={customers} />
       </section>
@@ -37,7 +41,10 @@ export default async function NewOrderPage({ searchParams }: PageProps<"/pedidos
   return (
     <section className="flex flex-col gap-4">
       <BackLink href="/pedidos" label="Pedidos" />
-      <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Nuevo pedido</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-[22px] font-bold tracking-tight md:text-[26px]">Nuevo pedido</h1>
+        <HelpLink id="pedido" />
+      </div>
       <OrderForm
         key={customer.id}
         products={products}

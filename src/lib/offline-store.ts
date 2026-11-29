@@ -4,8 +4,9 @@ const DB = "yaeli-ruta";
 const STORE = "route";
 const QUEUE = "queue"; // deliveries waiting to be uploaded (spec 025), key = op id
 const KEY = "today";
-// Read by public/sw.js; bump both together.
-const SHELL = "yr-shell-v1";
+// Read by public/sw.js; bump both together. One cache per saved page, so saving one never drops the other.
+const SHELL = "yr-shell-v1"; // Mi ruta de hoy
+export const HELP_SHELL = "yr-shell-help-v1"; // Ayuda (spec 029)
 
 const done = <T>(r: IDBRequest<T>) =>
   new Promise<T>((ok, fail) => {
@@ -67,8 +68,22 @@ export async function deleteOps(ids: string[]) {
   queueChanged();
 }
 
-/** Saves these same-origin URLs (the page and its assets) for the SW to serve offline. Replaces the old copy only if all of them downloaded. */
-export async function cacheShell(urls: string[]) {
+/** `page` and the assets the current document loaded, for the service worker to open it without signal. */
+export function shellUrls(page: string) {
+  const same = (u: string) => {
+    const url = new URL(u, location.href);
+    return url.origin === location.origin ? url.pathname + url.search : null;
+  };
+  const fromDom = [...document.querySelectorAll<HTMLScriptElement>("script[src]")].map((s) => s.src);
+  const styles = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="preload"][as="font"]')].map((l) => l.href);
+  // Chunks loaded after hydration aren't in the DOM.
+  const loaded = performance.getEntriesByType("resource").map((e) => e.name);
+  const assets = [...fromDom, ...styles, ...loaded].map(same).filter((u): u is string => !!u && u.startsWith("/_next/static/"));
+  return [page, ...assets];
+}
+
+/** Saves these same-origin URLs (a page and its assets) in `cache` for the SW to serve offline. Replaces that cache only if all of them downloaded. */
+export async function cacheShell(urls: string[], cache = SHELL) {
   const got = await Promise.all(
     [...new Set(urls)].map(async (url) => {
       const res = await fetch(url, { credentials: "same-origin" });
@@ -77,9 +92,9 @@ export async function cacheShell(urls: string[]) {
       return [url, res] as const;
     }),
   );
-  await caches.delete(SHELL);
-  const cache = await caches.open(SHELL);
-  await Promise.all(got.map(([url, res]) => cache.put(url, res)));
+  await caches.delete(cache);
+  const store = await caches.open(cache);
+  await Promise.all(got.map(([url, res]) => store.put(url, res)));
 }
 
 /**
